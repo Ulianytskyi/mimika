@@ -61,14 +61,14 @@
   /* ---------- Екран камери ---------- */
   .cam { background: #000; z-index: 10; }
   .topbar {
-    display: flex; justify-content: center; gap: 10px;
-    padding: calc(var(--safe-t) + 10px) 14px 8px;
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
+    padding: calc(var(--safe-t) + 10px) 12px 8px;
   }
   .pill {
     appearance: none; -webkit-appearance: none;
     border: 1px solid var(--line); background: rgba(255, 255, 255, .06); color: var(--text);
     font: inherit; font-size: 13px; font-weight: 600;
-    padding: 9px 16px; border-radius: 999px;
+    padding: 9px 13px; border-radius: 999px;
   }
   .pill[aria-pressed="true"] { background: var(--accent); color: #1a1405; border-color: transparent; }
   .pill:disabled { opacity: .35; }
@@ -77,6 +77,7 @@
   .box { position: relative; overflow: hidden; background: #111; border-radius: 10px; isolation: isolate; }
   .box img, .box video { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   .box img { object-fit: contain; pointer-events: none; -webkit-user-drag: none; }
+  .box img.flip { transform: scaleX(-1); }
   .box video { object-fit: cover; opacity: var(--cam-opacity, .5); background: transparent; }
   .box video.mirror { transform: scaleX(-1); }
   .box video.diff { mix-blend-mode: difference; }
@@ -183,7 +184,8 @@
 <!-- Екран камери -->
 <section id="cam" class="screen cam" hidden>
   <div class="topbar">
-    <button id="mirrorBtn" class="pill" type="button" aria-pressed="true">Дзеркало</button>
+    <button id="mirrorBtn" class="pill" type="button" aria-pressed="true">Дзеркало камери</button>
+    <button id="flipRefBtn" class="pill" type="button" aria-pressed="false">Дзеркало фото</button>
     <button id="diffBtn" class="pill" type="button" aria-pressed="false">Різниця</button>
   </div>
 
@@ -242,7 +244,7 @@
     file: $('file'), pick: $('pick'), change: $('change'),
     stage: $('stage'), box: $('box'), ref: $('ref'), video: $('video'),
     notice: $('notice'), noticeText: $('noticeText'), retry: $('retry'),
-    opacity: $('opacity'), mirrorBtn: $('mirrorBtn'), diffBtn: $('diffBtn'),
+    opacity: $('opacity'), mirrorBtn: $('mirrorBtn'), diffBtn: $('diffBtn'), flipRefBtn: $('flipRefBtn'),
     flip: $('flip'), shutter: $('shutter'),
     shot: $('shot'), reviewHint: $('reviewHint'), retake: $('retake'), save: $('save'),
     flash: $('flash'), toast: $('toast'), iosTip: $('iosTip'),
@@ -258,6 +260,7 @@
     isFront: true,           // фактично фронтальна (за даними треку)
     mirror: store.get('mirror', true),
     diff: false,
+    flipRef: false,          // віддзеркалення еталонного фото (лише для перегляду, у знімок не потрапляє)
     opacity: Math.min(1, Math.max(0.05, store.get('opacity', 0.5))),
     stream: null,
     startId: 0,
@@ -335,6 +338,8 @@
     const mirrored = state.isFront && state.mirror;
     els.video.classList.toggle('mirror', mirrored);
     els.video.classList.toggle('diff', state.diff);
+    els.ref.classList.toggle('flip', state.flipRef);
+    els.flipRefBtn.setAttribute('aria-pressed', String(state.flipRef));
     els.box.style.setProperty('--cam-opacity', String(state.opacity));
     els.mirrorBtn.setAttribute('aria-pressed', String(state.mirror));
     els.mirrorBtn.disabled = !state.isFront;
@@ -352,6 +357,10 @@
   els.mirrorBtn.addEventListener('click', () => {
     state.mirror = !state.mirror;
     store.set('mirror', state.mirror);
+    applyView();
+  });
+  els.flipRefBtn.addEventListener('click', () => {
+    state.flipRef = !state.flipRef;
     applyView();
   });
   els.diffBtn.addEventListener('click', () => {
@@ -458,7 +467,13 @@
     const c = document.createElement('canvas');
     c.width = Math.round(sw);
     c.height = Math.round(sh);
-    c.getContext('2d').drawImage(v, sx, sy, sw, sh, 0, 0, c.width, c.height); // без дзеркалення
+    const ctx = c.getContext('2d');
+    if (state.isFront && state.mirror) {
+      // Дзеркало ввімкнено: зберігаємо знімок так, як його видно на екрані.
+      ctx.translate(c.width, 0);
+      ctx.scale(-1, 1);
+    }
+    ctx.drawImage(v, sx, sy, sw, sh, 0, 0, c.width, c.height);
     flash();
     c.toBlob((blob) => {
       if (!blob) { toast('Не вдалося створити знімок'); return; }

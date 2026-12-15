@@ -1,6 +1,6 @@
 // Service worker: застосунок працює офлайн після першого відкриття.
 // Стратегія: віддаємо з кешу миттєво, а в фоні оновлюємо кеш з мережі.
-const CACHE = 'mimika-v1';
+const CACHE = 'mimika-v2';
 const ASSETS = [
   './',
   './index.html',
